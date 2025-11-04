@@ -9,20 +9,31 @@ import {
   SidebarHeader,
   SidebarFooter,
 } from "@/components/ui/sidebar";
-import { Home, Code, Trophy, User, Shield } from "lucide-react";
+import { Home, Code, Trophy, User, Shield, LogOut } from "lucide-react";
 import { useLocation } from "wouter";
 import LevelBadge from "./LevelBadge";
+import { useAuth } from "@/hooks/useAuth";
+import { Button } from "@/components/ui/button";
 
 const menuItems = [
-  { title: "Dashboard", url: "/", icon: Home },
-  { title: "Problems", url: "/problems", icon: Code },
-  { title: "Leaderboard", url: "/leaderboard", icon: Trophy },
-  { title: "Profile", url: "/profile", icon: User },
-  { title: "Admin", url: "/admin", icon: Shield },
+  { title: "Dashboard", url: "/", icon: Home, adminOnly: false },
+  { title: "Problems", url: "/problems", icon: Code, adminOnly: false },
+  { title: "Leaderboard", url: "/leaderboard", icon: Trophy, adminOnly: false },
+  { title: "Profile", url: "/profile", icon: User, adminOnly: false },
+  { title: "Admin", url: "/admin", icon: Shield, adminOnly: true },
 ];
 
 export function AppSidebar() {
   const [location] = useLocation();
+  const { isAdmin } = useAuth();
+
+  const filteredMenuItems = menuItems.filter(
+    (item) => !item.adminOnly || isAdmin
+  );
+
+  const handleLogout = () => {
+    window.location.href = "/api/logout";
+  };
 
   return (
     <Sidebar>
@@ -35,7 +46,7 @@ export function AppSidebar() {
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu>
-              {menuItems.map((item) => (
+              {filteredMenuItems.map((item) => (
                 <SidebarMenuItem key={item.title}>
                   <SidebarMenuButton asChild isActive={location === item.url}>
                     <a href={item.url} data-testid={`link-${item.title.toLowerCase()}`}>
@@ -49,7 +60,7 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-      <SidebarFooter className="p-4 border-t">
+      <SidebarFooter className="p-4 border-t space-y-4">
         <div className="flex justify-center">
           <LevelBadge
             level={5}
@@ -59,6 +70,15 @@ export function AppSidebar() {
             size="sm"
           />
         </div>
+        <Button
+          variant="outline"
+          className="w-full"
+          onClick={handleLogout}
+          data-testid="button-logout"
+        >
+          <LogOut className="h-4 w-4 mr-2" />
+          Logout
+        </Button>
       </SidebarFooter>
     </Sidebar>
   );

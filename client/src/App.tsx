@@ -12,45 +12,112 @@ import ProblemDetail from "@/pages/ProblemDetail";
 import Leaderboard from "@/pages/Leaderboard";
 import Profile from "@/pages/Profile";
 import Admin from "@/pages/Admin";
+import StudentLogin from "@/pages/StudentLogin";
+import AdminLogin from "@/pages/AdminLogin";
+import ProtectedRoute from "@/components/ProtectedRoute";
 import NotFound from "@/pages/not-found";
+import { useAuth } from "@/hooks/useAuth";
 
-function Router() {
-  return (
-    <Switch>
-      <Route path="/" component={Dashboard} />
-      <Route path="/problems" component={Problems} />
-      <Route path="/problem/:id" component={ProblemDetail} />
-      <Route path="/leaderboard" component={Leaderboard} />
-      <Route path="/profile" component={Profile} />
-      <Route path="/admin" component={Admin} />
-      <Route component={NotFound} />
-    </Switch>
-  );
-}
-
-export default function App() {
+function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
   const style = {
     "--sidebar-width": "16rem",
     "--sidebar-width-icon": "3rem",
   };
 
   return (
+    <SidebarProvider style={style as React.CSSProperties}>
+      <div className="flex h-screen w-full">
+        <AppSidebar />
+        <div className="flex flex-col flex-1">
+          <header className="flex items-center justify-between p-4 border-b">
+            <SidebarTrigger data-testid="button-sidebar-toggle" />
+            <ThemeToggle />
+          </header>
+          <main className="flex-1 overflow-auto">
+            {children}
+          </main>
+        </div>
+      </div>
+    </SidebarProvider>
+  );
+}
+
+function Router() {
+  const { isAuthenticated, isLoading } = useAuth();
+
+  return (
+    <Switch>
+      {/* Public routes */}
+      <Route path="/login" component={StudentLogin} />
+      <Route path="/admin/login" component={AdminLogin} />
+
+      {/* Protected routes */}
+      {!isLoading && isAuthenticated ? (
+        <>
+          <Route path="/">
+            <ProtectedRoute>
+              <AuthenticatedLayout>
+                <Dashboard />
+              </AuthenticatedLayout>
+            </ProtectedRoute>
+          </Route>
+          <Route path="/problems">
+            <ProtectedRoute>
+              <AuthenticatedLayout>
+                <Problems />
+              </AuthenticatedLayout>
+            </ProtectedRoute>
+          </Route>
+          <Route path="/problem/:id">
+            <ProtectedRoute>
+              <AuthenticatedLayout>
+                <ProblemDetail />
+              </AuthenticatedLayout>
+            </ProtectedRoute>
+          </Route>
+          <Route path="/leaderboard">
+            <ProtectedRoute>
+              <AuthenticatedLayout>
+                <Leaderboard />
+              </AuthenticatedLayout>
+            </ProtectedRoute>
+          </Route>
+          <Route path="/profile">
+            <ProtectedRoute>
+              <AuthenticatedLayout>
+                <Profile />
+              </AuthenticatedLayout>
+            </ProtectedRoute>
+          </Route>
+          <Route path="/admin">
+            <ProtectedRoute requireAdmin={true}>
+              <AuthenticatedLayout>
+                <Admin />
+              </AuthenticatedLayout>
+            </ProtectedRoute>
+          </Route>
+          <Route component={NotFound} />
+        </>
+      ) : (
+        <Route>
+          {isLoading ? (
+            <div className="flex items-center justify-center min-h-screen">
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
+            </div>
+          ) : (
+            <StudentLogin />
+          )}
+        </Route>
+      )}
+    </Switch>
+  );
+}
+
+export default function App() {
+  return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-        <SidebarProvider style={style as React.CSSProperties}>
-          <div className="flex h-screen w-full">
-            <AppSidebar />
-            <div className="flex flex-col flex-1">
-              <header className="flex items-center justify-between p-4 border-b">
-                <SidebarTrigger data-testid="button-sidebar-toggle" />
-                <ThemeToggle />
-              </header>
-              <main className="flex-1 overflow-auto">
-                <Router />
-              </main>
-            </div>
-          </div>
-        </SidebarProvider>
+        <Router />
         <Toaster />
       </TooltipProvider>
     </QueryClientProvider>
