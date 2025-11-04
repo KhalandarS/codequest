@@ -52,15 +52,24 @@ function updateUserSession(
 
 async function upsertUser(
   claims: any,
-  role?: "student" | "admin"
+  role: "student" | "admin"
 ) {
+  // Check if user already exists
+  const existingUser = await storage.getUser(claims["sub"]);
+  
+  // Allow upgrading to admin, but don't downgrade from admin to student
+  // New users get the login role, existing users can be upgraded to admin
+  const finalRole = existingUser 
+    ? (role === "admin" ? "admin" : existingUser.role)
+    : role;
+  
   await storage.upsertUser({
     id: claims["sub"],
     email: claims["email"],
     firstName: claims["first_name"],
     lastName: claims["last_name"],
     profileImageUrl: claims["profile_image_url"],
-    role: role || "student",
+    role: finalRole,
   });
 }
 
@@ -72,16 +81,30 @@ export async function setupAuth(app: Express) {
 
   const config = await getOidcConfig();
 
-  const verify: VerifyFunction = async (
+  const verify = async (
+    req: Express.Request,
     tokens: client.TokenEndpointResponse & client.TokenEndpointResponseHelpers,
     verified: passport.AuthenticateCallback
   ) => {
     const user: any = {};
     updateUserSession(user, tokens);
     
-    // Check if this is an admin login from the session state
-    const role = (tokens.claims() as any).state?.role || "student";
-    await upsertUser(tokens.claims(), role);
+    // Get requested role from session
+    const requestedRole = (req.session as any).loginRole || "student";
+    
+    // Verify admin access - check if email is in admin allowlist
+    const claims = tokens.claims();
+    const userEmail = claims?.["email"];
+    const adminEmails = (process.env.ADMIN_EMAILS || "").split(",").map(e => e.trim()).filter(Boolean);
+    const isAdminAllowed = userEmail && typeof userEmail === "string" && adminEmails.includes(userEmail);
+    
+    // Only grant admin role if both requested AND allowed
+    const finalRole = requestedRole === "admin" && isAdminAllowed ? "admin" : "student";
+    
+    await upsertUser(tokens.claims(), finalRole);
+    
+    // Clear the session role after use
+    delete (req.session as any).loginRole;
     
     verified(null, user);
   };
@@ -99,8 +122,9 @@ export async function setupAuth(app: Express) {
           config,
           scope: "openid email profile offline_access",
           callbackURL: `https://${domain}/api/callback`,
+          passReqToCallback: true,
         },
-        verify,
+        verify as any,
       );
       passport.use(strategy);
       registeredStrategies.add(strategyName);
@@ -112,21 +136,23 @@ export async function setupAuth(app: Express) {
 
   // Student login
   app.get("/api/login", (req, res, next) => {
+    // Store role in session before redirecting to OIDC
+    (req.session as any).loginRole = "student";
     ensureStrategy(req.hostname);
     passport.authenticate(`replitauth:${req.hostname}`, {
       prompt: "login consent",
       scope: ["openid", "email", "profile", "offline_access"],
-      state: JSON.stringify({ role: "student" }),
     })(req, res, next);
   });
 
   // Admin login
   app.get("/api/admin/login", (req, res, next) => {
+    // Store role in session before redirecting to OIDC
+    (req.session as any).loginRole = "admin";
     ensureStrategy(req.hostname);
     passport.authenticate(`replitauth:${req.hostname}`, {
       prompt: "login consent",
       scope: ["openid", "email", "profile", "offline_access"],
-      state: JSON.stringify({ role: "admin" }),
     })(req, res, next);
   });
 
